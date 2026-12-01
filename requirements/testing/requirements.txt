@@ -1,6 +1,6 @@
 model-bakery==1.25.0
 
-coverage==7.17.3
+coverage==7.17.5
 pytest==9.2.0
 pytest-django==4.14.0
 pytest-cov==7.1.0
