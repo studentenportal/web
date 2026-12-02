@@ -8,7 +8,7 @@ django-messagegroups==0.4.5
 django-registration-redux==2.13
 django-downloadview==2.5.0
 django-model-utils==5.0.0
-django-compressor==4.6.0
+django-compressor==4.7.0
 django-mathfilters==1.0.0
 easy-thumbnails==2.10.1
 markdown==3.11.4
