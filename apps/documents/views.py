@@ -364,7 +364,7 @@ class DocumentRate(LoginRequiredMixin, SingleObjectMixin, View):
 def document_rating(request, category, pk):
     """AJAX view that returns the document_rating_summary block. This is used
     to update the text after changing a rating via JavaScript."""
-    if not request.is_ajax():
+    if request.headers.get("x-requested-with") != "XMLHttpRequest":
         return HttpResponseBadRequest("XMLHttpRequest expected.")
     if not request.user.is_authenticated:
         return HttpResponseForbidden("Login required")
