@@ -46,6 +46,7 @@ class Command(BaseCommand):
             subject = "".join(subject.splitlines())
             body = render_to_string("front/inactivity_notice.txt", context)
             try:
+                # TODO: concurrent sending + queue (apps/events/signals.py)
                 send_mail(
                     subject,
                     body,
