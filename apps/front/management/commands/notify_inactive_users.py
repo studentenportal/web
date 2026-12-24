@@ -1,3 +1,5 @@
+import logging
+import re
 import uuid
 from datetime import timedelta
 
@@ -10,6 +12,15 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 from apps.front.models import InactivityNotice
+
+logger = logging.getLogger(__name__)
+HSR_ADDRESS = re.compile(r"@hsr(\.ch)?$")
+
+
+def primary_recipient(email):
+    """Old @hsr addresses no longer exist; try the matching @ost address."""
+    address = (email or "").strip().lower()
+    return HSR_ADDRESS.sub(lambda match: "@ost" + (match.group(1) or ""), address)
 
 
 class Command(BaseCommand):
@@ -32,7 +43,13 @@ class Command(BaseCommand):
         for user in users:
             if user.inactivity_notices.filter(confirmed_at__isnull=True).exists():
                 continue
-            recipients = user.notification_addresses()
+            recipients = []
+            primary = primary_recipient(user.email)
+            if primary:
+                recipients.append(primary)
+            additional = (user.notification_email or "").strip().lower()
+            if additional and additional not in recipients:
+                recipients.append(additional)
             if not recipients:
                 continue
             notice = InactivityNotice.objects.create(user=user, token=uuid.uuid4().hex)
@@ -45,15 +62,23 @@ class Command(BaseCommand):
             subject = render_to_string("front/inactivity_notice_subject.txt", context)
             subject = "".join(subject.splitlines())
             body = render_to_string("front/inactivity_notice.txt", context)
-            try:
-                # TODO: concurrent sending + queue (apps/events/signals.py)
-                send_mail(
-                    subject,
-                    body,
-                    settings.DEFAULT_FROM_EMAIL,
-                    recipients,
-                )
-            except Exception:
-                pass
+            for recipient in recipients:
+                try:
+                    # TODO: concurrent sending + queue (apps/events/signals.py)
+                    send_mail(
+                        subject,
+                        body,
+                        settings.DEFAULT_FROM_EMAIL,
+                        [recipient],
+                    )
+                except Exception as exc:
+                    logger.warning(
+                        "Could not send inactivity notice to %s for user %s: %s",
+                        recipient,
+                        user.pk,
+                        exc,
+                    )
+                    continue
+                break
             sent += 1
         self.stdout.write(self.style.SUCCESS("Sent %d inactivity notice(s)." % sent))
