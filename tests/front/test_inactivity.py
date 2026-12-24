@@ -183,6 +183,38 @@ def test_notify_falls_back_to_additional_email_when_ost_fails(monkeypatch, caplo
 
 
 @pytest.mark.django_db
+def test_notify_keeps_additional_address_for_ost_users():
+    now = timezone.now()
+    make_user(
+        "ost.user",
+        last_login=now - timedelta(days=400),
+        notification_email="backup@example.com",
+    )
+
+    call_command("notify_inactive_users")
+
+    assert {message.to[0] for message in mail.outbox} == {
+        "ost.user@ost.ch",
+        "backup@example.com",
+    }
+
+
+@pytest.mark.django_db
+def test_notify_skips_additional_address_when_hsr_rewrite_succeeds():
+    now = timezone.now()
+    make_user(
+        "hsr.user",
+        last_login=now - timedelta(days=400),
+        email="hsr.user@hsr.ch",
+        notification_email="backup@example.com",
+    )
+
+    call_command("notify_inactive_users")
+
+    assert [message.to[0] for message in mail.outbox] == ["hsr.user@ost.ch"]
+
+
+@pytest.mark.django_db
 def test_notify_logs_failures_and_counts_notice_as_sent(monkeypatch, caplog):
     now = timezone.now()
     user = make_user(

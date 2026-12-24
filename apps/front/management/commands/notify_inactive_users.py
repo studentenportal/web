@@ -43,14 +43,10 @@ class Command(BaseCommand):
         for user in users:
             if user.inactivity_notices.filter(confirmed_at__isnull=True).exists():
                 continue
-            recipients = []
-            primary = primary_recipient(user.email)
-            if primary:
-                recipients.append(primary)
+            original = (user.email or "").strip().lower()
+            primary = primary_recipient(original)
             additional = (user.notification_email or "").strip().lower()
-            if additional and additional not in recipients:
-                recipients.append(additional)
-            if not recipients:
+            if not primary and not additional:
                 continue
             notice = InactivityNotice.objects.create(user=user, token=uuid.uuid4().hex)
             context = {
@@ -62,7 +58,7 @@ class Command(BaseCommand):
             subject = render_to_string("front/inactivity_notice_subject.txt", context)
             subject = "".join(subject.splitlines())
             body = render_to_string("front/inactivity_notice.txt", context)
-            for recipient in recipients:
+            def attempt(recipient):
                 try:
                     # TODO: concurrent sending + queue (apps/events/signals.py)
                     send_mail(
@@ -71,6 +67,7 @@ class Command(BaseCommand):
                         settings.DEFAULT_FROM_EMAIL,
                         [recipient],
                     )
+                    return True
                 except Exception as exc:
                     logger.warning(
                         "Could not send inactivity notice to %s for user %s: %s",
@@ -78,7 +75,15 @@ class Command(BaseCommand):
                         user.pk,
                         exc,
                     )
-                    continue
-                break
+                    return False
+
+            primary_sent = attempt(primary) if primary else False
+            # For an old @hsr address, the rewritten @ost address is tried first and the
+            # additional address only if that fails. For an @ost (or other) main address the
+            # additional address is still tried when one is configured.
+            if additional and additional != primary and (
+                not HSR_ADDRESS.search(original) or not primary_sent
+            ):
+                attempt(additional)
             sent += 1
         self.stdout.write(self.style.SUCCESS("Sent %d inactivity notice(s)." % sent))
