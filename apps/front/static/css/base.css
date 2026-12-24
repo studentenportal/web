@@ -411,3 +411,7 @@ button.button-primary:focus,
 .readonly {
   opacity: 0.7
 }
+
+.warning {
+  background-color: var(--color-warning);
+}
