@@ -1,3 +1,5 @@
+import logging
+import re
 import uuid
 from datetime import timedelta
 
@@ -10,6 +12,15 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 from apps.front.models import InactivityNotice
+
+logger = logging.getLogger(__name__)
+HSR_ADDRESS = re.compile(r"@hsr(\.ch)?$")
+
+
+def primary_recipient(email):
+    """Old @hsr addresses no longer exist; try the matching @ost address."""
+    address = (email or "").strip().lower()
+    return HSR_ADDRESS.sub(lambda match: "@ost" + (match.group(1) or ""), address)
 
 
 class Command(BaseCommand):
@@ -34,8 +45,10 @@ class Command(BaseCommand):
                 Q(confirmed_at__isnull=True) | Q(confirmed_at__gt=cutoff)
             ).exists():
                 continue
-            recipients = user.notification_addresses()
-            if not recipients:
+            original = (user.email or "").strip().lower()
+            primary = primary_recipient(original)
+            additional = (user.notification_email or "").strip().lower()
+            if not primary and not additional:
                 continue
             notice = InactivityNotice.objects.create(user=user, token=uuid.uuid4().hex)
             context = {
@@ -47,15 +60,35 @@ class Command(BaseCommand):
             subject = render_to_string("front/inactivity_notice_subject.txt", context)
             subject = "".join(subject.splitlines())
             body = render_to_string("front/inactivity_notice.txt", context)
-            try:
-                # TODO: concurrent sending + queue (apps/events/signals.py)
-                send_mail(
-                    subject,
-                    body,
-                    settings.DEFAULT_FROM_EMAIL,
-                    recipients,
-                )
-            except Exception:
-                pass
+
+            def attempt(recipient):
+                try:
+                    # TODO: concurrent sending + queue (apps/events/signals.py)
+                    send_mail(
+                        subject,
+                        body,
+                        settings.DEFAULT_FROM_EMAIL,
+                        [recipient],
+                    )
+                    return True
+                except Exception as exc:
+                    logger.warning(
+                        "Could not send inactivity notice to %s for user %s: %s",
+                        recipient,
+                        user.pk,
+                        exc,
+                    )
+                    return False
+
+            primary_sent = attempt(primary) if primary else False
+            # For an old @hsr address, the rewritten @ost address is tried first and the
+            # additional address only if that fails. For an @ost (or other) main address the
+            # additional address is still tried when one is configured.
+            if (
+                additional
+                and additional != primary
+                and (not HSR_ADDRESS.search(original) or not primary_sent)
+            ):
+                attempt(additional)
             sent += 1
         self.stdout.write(self.style.SUCCESS("Sent %d inactivity notice(s)." % sent))
