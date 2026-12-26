@@ -58,6 +58,7 @@ class Command(BaseCommand):
             subject = render_to_string("front/inactivity_notice_subject.txt", context)
             subject = "".join(subject.splitlines())
             body = render_to_string("front/inactivity_notice.txt", context)
+
             def attempt(recipient):
                 try:
                     # TODO: concurrent sending + queue (apps/events/signals.py)
@@ -81,8 +82,10 @@ class Command(BaseCommand):
             # For an old @hsr address, the rewritten @ost address is tried first and the
             # additional address only if that fails. For an @ost (or other) main address the
             # additional address is still tried when one is configured.
-            if additional and additional != primary and (
-                not HSR_ADDRESS.search(original) or not primary_sent
+            if (
+                additional
+                and additional != primary
+                and (not HSR_ADDRESS.search(original) or not primary_sent)
             ):
                 attempt(additional)
             sent += 1
