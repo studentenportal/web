@@ -12,6 +12,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 from apps.front.models import InactivityNotice
+from apps.events.signals import is_deliverable
 
 logger = logging.getLogger(__name__)
 HSR_ADDRESS = re.compile(r"@hsr(\.ch)?$")
@@ -62,23 +63,26 @@ class Command(BaseCommand):
             body = render_to_string("front/inactivity_notice.txt", context)
 
             def attempt(recipient):
-                try:
-                    # TODO: concurrent sending + queue (apps/events/signals.py)
-                    send_mail(
-                        subject,
-                        body,
-                        settings.DEFAULT_FROM_EMAIL,
-                        [recipient],
-                    )
-                    return True
-                except Exception as exc:
-                    logger.warning(
-                        "Could not send inactivity notice to %s for user %s: %s",
-                        recipient,
-                        user.pk,
-                        exc,
-                    )
-                    return False
+                reason = "E-Mail not deliverable"
+                if is_deliverable(recipient):
+                    try:
+                        # TODO: concurrent sending + queue (apps/events/signals.py)
+                        send_mail(
+                            subject,
+                            body,
+                            settings.DEFAULT_FROM_EMAIL,
+                            [recipient],
+                        )
+                        return True
+                    except Exception as exc:
+                        reason = exc
+                logger.warning(
+                    "Could not send inactivity notice to %s for user %s: %s",
+                    recipient,
+                    user.pk,
+                    reason,
+                )
+                return False
 
             primary_sent = attempt(primary) if primary else False
             # For an old @hsr address, the rewritten @ost address is tried first and the

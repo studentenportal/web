@@ -297,8 +297,8 @@ EVENT_NOTIFICATIONS_CONCURRENCY = 5
 # INACTIVITY_CONFIRMATION_PERIOD_DAYS, the account gets deleted.
 # Run `manage.py notify_inactive_users` and `manage.py purge_inactive_users`
 # periodically (e.g. daily via cron).
-INACTIVITY_NOTICE_THRESHOLD_DAYS = 365
-INACTIVITY_CONFIRMATION_PERIOD_DAYS = 90
+INACTIVITY_NOTICE_THRESHOLD_DAYS = 365 * 3
+INACTIVITY_CONFIRMATION_PERIOD_DAYS = 30 * 3
 
 # django_downloadview
 DOWNLOADVIEW_BACKEND = "django_downloadview.nginx.XAccelRedirectMiddleware"
