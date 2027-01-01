@@ -19,7 +19,7 @@ dnspython==2.9.2
 beautifulsoup4==4.15.0
 
 # Calendar
-vobject==0.9.9
+vobject==0.9.13
 
 # API
 djangorestframework==3.18.3
