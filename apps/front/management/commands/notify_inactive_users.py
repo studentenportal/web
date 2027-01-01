@@ -41,7 +41,9 @@ class Command(BaseCommand):
         )
         sent = 0
         for user in users:
-            if user.inactivity_notices.filter(confirmed_at__isnull=True).exists():
+            if user.inactivity_notices.filter(
+                Q(confirmed_at__isnull=True) | Q(confirmed_at__gt=cutoff)
+            ).exists():
                 continue
             original = (user.email or "").strip().lower()
             primary = primary_recipient(original)
