@@ -3,6 +3,7 @@ import uuid
 from datetime import timedelta
 
 import pytest
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.management import call_command
@@ -12,6 +13,10 @@ from model_bakery import baker
 from apps.front.models import InactivityNotice
 
 User = get_user_model()
+
+# Days since last login needed to qualify as inactive; kept a bit past the
+# configured threshold so these users are always flagged for notification.
+INACTIVE_DAYS = settings.INACTIVITY_NOTICE_THRESHOLD_DAYS + 60
 
 
 def make_user(
@@ -38,9 +43,11 @@ def test_notify_inactive_users():
     """Inactive users get a confirmation e-mail with a working link."""
     now = timezone.now()
     make_user("active.user", last_login=now - timedelta(days=1))
-    inactive = make_user("inactive.user", last_login=now - timedelta(days=400))
+    inactive = make_user(
+        "inactive.user", last_login=now - timedelta(days=INACTIVE_DAYS)
+    )
     never_logged_in = make_user(
-        "never.user", last_login=None, date_joined=now - timedelta(days=400)
+        "never.user", last_login=None, date_joined=now - timedelta(days=INACTIVE_DAYS)
     )
     fresh = make_user(
         "fresh.user", last_login=None, date_joined=now - timedelta(days=1)
@@ -61,7 +68,7 @@ def test_notify_inactive_users():
 def test_notify_inactive_users_link_confirms(client):
     """The link in the notification e-mail confirms the notice."""
     now = timezone.now()
-    make_user("inactive.user", last_login=now - timedelta(days=400))
+    make_user("inactive.user", last_login=now - timedelta(days=INACTIVE_DAYS))
     call_command("notify_inactive_users")
 
     body = mail.outbox[0].body
@@ -80,7 +87,7 @@ def test_notify_inactive_users_link_confirms(client):
 def test_notify_skips_users_with_pending_notice():
     """No second e-mail while a notice is still pending."""
     now = timezone.now()
-    user = make_user("pending.user", last_login=now - timedelta(days=400))
+    user = make_user("pending.user", last_login=now - timedelta(days=INACTIVE_DAYS))
     InactivityNotice.objects.create(user=user, token=uuid.uuid4().hex)
 
     call_command("notify_inactive_users")
@@ -92,7 +99,7 @@ def test_notify_skips_users_with_pending_notice():
 @pytest.mark.django_db
 def test_purge_deletes_unconfirmed_inactive_users():
     now = timezone.now()
-    doomed = make_user("doomed.user", last_login=now - timedelta(days=400))
+    doomed = make_user("doomed.user", last_login=now - timedelta(days=INACTIVE_DAYS))
     notice = InactivityNotice.objects.create(user=doomed, token=uuid.uuid4().hex)
     InactivityNotice.objects.filter(pk=notice.pk).update(
         sent_at=now - timedelta(days=100)
@@ -147,7 +154,11 @@ def test_purge_keeps_fresh_notices():
 @pytest.mark.django_db
 def test_notify_rewrites_hsr_address_to_ost():
     now = timezone.now()
-    make_user("hsr.user", last_login=now - timedelta(days=400), email="hsr.user@hsr.ch")
+    make_user(
+        "hsr.user",
+        last_login=now - timedelta(days=INACTIVE_DAYS),
+        email="hsr.user@hsr.ch",
+    )
 
     call_command("notify_inactive_users")
 
@@ -160,7 +171,7 @@ def test_notify_falls_back_to_additional_email_when_ost_fails(monkeypatch, caplo
     now = timezone.now()
     user = make_user(
         "hsr.user",
-        last_login=now - timedelta(days=400),
+        last_login=now - timedelta(days=INACTIVE_DAYS),
         email="hsr.user@hsr.ch",
         notification_email="backup@example.com",
     )
@@ -187,7 +198,7 @@ def test_notify_keeps_additional_address_for_ost_users():
     now = timezone.now()
     make_user(
         "ost.user",
-        last_login=now - timedelta(days=400),
+        last_login=now - timedelta(days=INACTIVE_DAYS),
         notification_email="backup@example.com",
     )
 
@@ -204,7 +215,7 @@ def test_notify_skips_additional_address_when_hsr_rewrite_succeeds():
     now = timezone.now()
     make_user(
         "hsr.user",
-        last_login=now - timedelta(days=400),
+        last_login=now - timedelta(days=INACTIVE_DAYS),
         email="hsr.user@hsr.ch",
         notification_email="backup@example.com",
     )
@@ -219,7 +230,7 @@ def test_notify_logs_failures_and_counts_notice_as_sent(monkeypatch, caplog):
     now = timezone.now()
     user = make_user(
         "ost.user",
-        last_login=now - timedelta(days=400),
+        last_login=now - timedelta(days=INACTIVE_DAYS),
         notification_email="backup@example.com",
     )
 
