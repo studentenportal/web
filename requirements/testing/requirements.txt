@@ -1,4 +1,4 @@
-model-bakery==1.25.0
+model-bakery==1.26.0
 
 coverage==7.17.5
 pytest==9.2.0
